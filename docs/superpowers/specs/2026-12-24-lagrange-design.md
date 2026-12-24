@@ -25,7 +25,7 @@ Il nome è quello di Joseph-Louis Lagrange, matematico e astronomo nato a Torino
 
 ## Perché
 
-Fabio vuole un progetto lungo e serio per approfondire Java, Spring Boot, sicurezza, crittografia e sistemi operativi. Non verrà venduto. Conta costruire il ciclo intero e saperlo spiegare.
+Fabio vuole un progetto lungo e serio per approfondire Java, Spring Boot, sicurezza, crittografia e sistemi operativi, da far crescere e mantenere per anni. Non verrà venduto. Conta costruire il ciclo intero e saperlo spiegare.
 
 L'idea non è nuova. IBM descrisse un sistema immunitario per computer [nel 1997](https://research.ibm.com/publications/immune-system-for-cyberspace). Esistono già [Cowrie](https://github.com/cowrie/cowrie), una trappola scritta in Python, e [fapolicyd](https://github.com/linux-application-whitelisting/fapolicyd), che decide quali programmi possono partire su Linux.
 
@@ -86,6 +86,13 @@ Sentinella, centrale e laboratorio sono applicazioni Spring Boot. Il guardiano �
 - **Dalla sentinella alla centrale:** HTTP, con un token che permette solo di aggiungere, mai di leggere. La sentinella scrive prima sul proprio diario e poi manda, così se la centrale è spenta non si perde niente. Ogni evento ha un identificativo: riceverlo due volte non crea doppioni. Nella tappa 6 il token lascia il posto ai certificati.
 - **Dalla centrale al laboratorio:** RabbitMQ, dalla tappa 11. Un'analisi è lunga, può fallire e va ripetuta.
 - **Verso il guardiano:** è lui a chiedere se c'è un vaccino nuovo, così il computer protetto non apre nessuna porta. Si fida solo della firma, non di chi gli consegna il file. Da dove lo prende si decide nel design della parte 3, perché la centrale da internet non si raggiunge.
+
+## Come funziona dentro
+
+- **La trappola parla SSH.** Apache MINA SSHD gestisce il protocollo: cifratura, chiavi e connessioni. Quando qualcuno prova una password chiama il nostro codice, che risponde sì o no. Dalla tappa 5 ogni comando dell'intruso è solo testo: si legge, si applica a un file system finto in memoria e si risponde con altro testo.
+- **Il computer finto è un interprete.** Un programma è una lista di istruzioni numeriche. Un ciclo Java ne legge una alla volta e la imita. I registri del processore sono un array di `int`, la memoria è fatta di array di byte. Quando il virus chiede qualcosa al sistema, per esempio di aprire un file, gli risponde il nostro Linux finto, che se lo segna.
+- **Il vaccino è un file firmato.** Contiene l'impronta SHA-256 del virus e, dalla tappa 14, quello che serve a riconoscere le copie modificate. La firma è ML-DSA.
+- **Il guardiano è un portiere.** Prima di avviare un programma, Linux può chiedere il permesso a un altro, con una funzione che si chiama [fanotify](https://www.man7.org/linux/man-pages/man7/fanotify.7.html). A rispondere sì o no è il nostro Java, che chiama il sistema con la Foreign Function & Memory API.
 
 ## Le parole del progetto
 
@@ -157,11 +164,35 @@ Ogni parte è completa anche se ci si ferma lì. Le parti 1 e 2 si sviluppano su
 
 Ogni tappa ha un piano breve prima del codice. Le parti 2 e 3 avranno anche un design proprio, da approvare quando ci si arriva.
 
+## Come cresce
+
+Il progetto non ha una fine prevista. La tappa 15 chiude il primo giro completo, che sarà la versione 1.0. Da lì si continua ad aggiungere.
+
+Per poterlo mantenere negli anni:
+
+- ogni tappa chiusa è una versione che funziona, a partire da `v0.1.0`, con due righe su che cosa è cambiato;
+- un pezzo nuovo si aggiunge senza riscrivere gli altri: un'altra trappola, un altro processore, un altro modo di riconoscere i virus;
+- ogni regola e ogni errore corretto hanno un test, così una modifica fatta tra anni non rompe qualcosa in silenzio;
+- le librerie si aggiornano spesso e poco alla volta;
+- codice e documenti cambiano nella stessa pull request.
+
+Idee per dopo, non promesse: trappole per siti web, database e dispositivi di casa, processori ARM e x86, sentinelle in paesi diversi, guardiani che riconoscono un virus da come si comporta.
+
 ## Tappa 1: qualcuno bussa
 
 Fabio avvia il programma, apre un terminale e scrive `ssh root@localhost -p 2222`. Qualunque password provi viene rifiutata, e compare nel programma con ora, indirizzo e utente. Servono solo il JDK 25 e il comando `ssh`.
 
 ### Come funziona
+
+```text
+ssh root@localhost -p 2222
+  ↓  connessione cifrata
+Apache MINA SSHD
+  ↓  utente e password
+Sentinella: risponde no
+  ↓  evento di Spring
+Diario: aggiunge una riga
+```
 
 - Spring accende il server SSH insieme all'applicazione e lo spegne in ordine.
 - L'unico accesso offerto è la password, e la risposta è sempre no.
@@ -170,6 +201,13 @@ Fabio avvia il programma, apre un terminale e scrive `ssh root@localhost -p 2222
 - La chiave del server nasce al primo avvio, in una cartella che Git ignora, e poi resta la stessa.
 - Utente e password sono testo ostile. Oltre 200 caratteri si tagliano, segnandolo. I caratteri di controllo non arrivano mai grezzi nel diario o sullo schermo.
 - Porta, cartella e limiti stanno nella configurazione. Si parte da porta 2222, 100 connessioni in tutto, 30 secondi per provare e 6 password per connessione.
+
+### In che ordine si costruisce
+
+1. Un server che dice no a chiunque.
+2. Il diario.
+3. I limiti e il testo ostile, uno alla volta, ciascuno con il suo test.
+4. Il test che vieta di avviare programmi, e i test su GitHub.
 
 ### Finita quando
 
@@ -218,8 +256,9 @@ Non è stato provato niente con virus veri. Il guardiano sorvegliava una cartell
 
 ## Come si lavora
 
-- Fabio scrive il codice che conta: server SSH, registrazioni, sicurezza, crittografia, processore, guardiano.
-- L'assistente spiega ogni pezzo prima e lo rivede dopo. Fa le parti ripetitive, come i finti file di Linux e la grafica del pannello. All'inizio scrive i test, e Fabio li fa passare.
+- L'assistente scrive il codice, a pezzi piccoli. Prima di ogni pezzo spiega quale problema risolve.
+- Fabio lo prova, chiede quello che non torna e decide la direzione. Quando ne ha voglia, scrive lui.
+- Si passa al pezzo dopo quando Fabio saprebbe spiegare quello appena fatto.
 - Una tappa alla volta, in pull request piccole, da branch brevi che partono da `main`. Il merge lo decide Fabio.
 - Ogni scelta importante lascia una nota breve: problema, alternative, decisione, conseguenze.
 
@@ -228,7 +267,8 @@ Non è stato provato niente con virus veri. Il guardiano sorvegliava una cartell
 - Un progetto lungo e serio in Java e Spring Boot, su sicurezza, crittografia e sistema operativo.
 - Il ciclo intero, dalla trappola ai guardiani, nell'ordine descritto qui.
 - Microservizi solo se servono.
-- Il codice che conta lo scrive lui.
+- L'assistente scrive il codice. Fabio lo capisce, lo prova e decide come andare avanti.
+- Il progetto deve poter crescere e restare in vita per anni.
 - Il nome Lagrange.
 - Un pannello con un aspetto da cyber security.
 
