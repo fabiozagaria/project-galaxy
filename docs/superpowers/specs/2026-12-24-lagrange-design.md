@@ -94,6 +94,20 @@ Sentinella, centrale e laboratorio sono applicazioni Spring Boot. Il guardiano �
 - **Il vaccino è un file firmato.** Contiene l'impronta SHA-256 del virus e, dalla tappa 14, quello che serve a riconoscere le copie modificate. La firma è ML-DSA.
 - **Il guardiano è un portiere.** Prima di avviare un programma, Linux può chiedere il permesso a un altro, con una funzione che si chiama [fanotify](https://www.man7.org/linux/man-pages/man7/fanotify.7.html). A rispondere sì o no è il nostro Java, che chiama il sistema con la Foreign Function & Memory API.
 
+## Come è organizzato il codice
+
+L'architettura di riferimento è quella esagonale. Le regole del progetto stanno al centro e non sanno chi c'è fuori. SSH, HTTP, database e RabbitMQ si collegano attraverso interfacce, le porte, e ogni porta ha la sua implementazione, l'adattatore. Così si può cambiare database, o aggiungere una trappola, senza toccare le regole.
+
+Entra dove serve, non tutta subito:
+
+| Tappa | Dove | Che cosa si fa |
+|---|---|---|
+| 1 | Sentinella | Poche classi, senza strati: sarebbero più cartelle che codice. Vale un confine solo: la logica non conosce né Spring né SSH |
+| 2 | Centrale | Nasce esagonale, perché qui arrivano insieme regole vere, un database e un'API |
+| 9 | Laboratorio | Il processore è il centro, e il Linux finto gli si collega attraverso una porta |
+
+I confini li controlla un test con [ArchUnit](https://www.archunit.org), a ogni build. Altri schemi, come CQRS, entrano solo davanti a un problema che risolvono.
+
 ## Le parole del progetto
 
 | Parola | Nel codice | Significato |
@@ -218,7 +232,8 @@ Diario: aggiunge una riga
 - [ ] Chi si collega e non dice niente viene staccato allo scadere del tempo.
 - [ ] Oltre il numero massimo, una nuova connessione viene chiusa subito e le altre continuano.
 - [ ] Dopo lo spegnimento il programma riparte subito sulla stessa porta.
-- [ ] Un test fallisce se qualcuno aggiunge codice che avvia programmi sul computer.
+- [ ] Un test fallisce se qualcuno aggiunge codice che avvia programmi sul computer, anche attraverso le classi già pronte in MINA SSHD.
+- [ ] Un test fallisce se la logica dipende da Spring o da SSH.
 - [ ] Tutti i test partono con un comando solo, e girano anche a ogni pull request.
 - [ ] README, AGENTS.md, CLAUDE.md e CONTEXT.md esistono, come in JobFlow.
 - [ ] Fabio spiega a voce come funziona, compresi i limiti.
@@ -246,6 +261,8 @@ Sono prove usa e getta del 24 dicembre 2026. Il loro codice non entra nel proget
 |---|---|
 | Java 25, Spring Boot 4.2.1 e Apache MINA SSHD 2.21.0 insieme | Compilano e funzionano |
 | I comportamenti chiesti alla tappa 1: tentativi, accessi rifiutati, riavvio, a capo, silenziosi, porta piena | Ottenuti tutti, provando a mano. Il limite di sessioni già pronto nella libreria non basta: conta solo chi è già entrato |
+| ArchUnit 1.5.1 su Java 25 | Boccia il codice che avvia programmi e una logica che dipende da Spring |
+| Che cosa sa già fare la libreria SSH | MINA SSHD ha due classi che avviano programmi veri, per la shell e per X11. Un test che cerca solo `ProcessBuilder` nel nostro codice non si accorge di chi usa quella shell: va vietata anche lei |
 | Una demo della trappola, con quattro visite finte | Il normale `ssh` la usa come un server vero. Un comando `grep` costruito apposta poteva bloccarla: da qui la regola 4 |
 | Un guardiano in solo Java, su un Linux vero | Blocca un finto virus prima che parta, anche se cambia nome, e rifiuta un vaccino ritoccato |
 | Un guardiano che si blocca senza morire | I programmi restano fermi ad aspettarlo. Ripartono appena viene chiuso. Da qui la regola 9 |
@@ -257,9 +274,10 @@ Non è stato provato niente con virus veri. Il guardiano sorvegliava una cartell
 ## Come si lavora
 
 - L'assistente scrive il codice, a pezzi piccoli. Prima di ogni pezzo spiega quale problema risolve.
-- Fabio lo prova, chiede quello che non torna e decide la direzione. Quando ne ha voglia, scrive lui.
-- Si passa al pezzo dopo quando Fabio saprebbe spiegare quello appena fatto.
-- Una tappa alla volta, in pull request piccole, da branch brevi che partono da `main`. Il merge lo decide Fabio.
+- La code review si fa insieme, sulla pull request. Quando se la sente, Fabio la fa prima da solo e poi si confronta.
+- Fabio prova ogni pezzo, chiede quello che non torna e decide la direzione. Quando ne ha voglia, scrive lui.
+- Si passa al pezzo dopo quando Fabio saprebbe spiegare quello appena fatto. Andare piano va bene.
+- Una tappa alla volta, in pull request piccole, da branch brevi che partono da `main`. In `main` entra solo quello che Fabio ha letto e approvato.
 - Ogni scelta importante lascia una nota breve: problema, alternative, decisione, conseguenze.
 
 ## Deciso da Fabio
@@ -267,8 +285,8 @@ Non è stato provato niente con virus veri. Il guardiano sorvegliava una cartell
 - Un progetto lungo e serio in Java e Spring Boot, su sicurezza, crittografia e sistema operativo.
 - Il ciclo intero, dalla trappola ai guardiani, nell'ordine descritto qui.
 - Microservizi solo se servono.
-- L'assistente scrive il codice. Fabio lo capisce, lo prova e decide come andare avanti.
-- Il progetto deve poter crescere e restare in vita per anni.
+- L'assistente scrive il codice. Fabio lo segue, fa la code review e decide che cosa entra.
+- Il progetto deve poter crescere e restare in vita per anni, anche andando piano.
 - Il nome Lagrange.
 - Un pannello con un aspetto da cyber security.
 
@@ -284,6 +302,7 @@ Queste scelte non sono ancora passate da Fabio. Se una non va, si cambia prima d
 6. Il guardiano non usa Spring.
 7. GitHub Actions esegue i test a ogni pull request, già dalla tappa 1.
 8. La licenza è MIT, come in JobFlow.
+9. L'architettura esagonale entra dalla tappa 2, nella centrale. Nella tappa 1 le classi sono ancora poche.
 
 ## Da decidere più avanti
 
